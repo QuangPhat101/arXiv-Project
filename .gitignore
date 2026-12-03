@@ -24,6 +24,9 @@ bulk/
 *.db
 *.sqlite
 *.sqlite3
+*.csv
+*.xlsx
+export_*/
 
 # Logs & Benchmark artifacts
 *.log

@@ -36,8 +36,9 @@ def test_mrr_counts_matches_with_no_candidate_or_bibtex():
     assert metrics["positive_queries"] == 4
     assert metrics["positives_in_pool"] == 2
     assert metrics["queries_missing_bibtex"] == 1
-    assert metrics["mrr@5"] == 0.20
+    assert metrics["mrr@5"] == 0.25
     assert metrics["mrr@5_matched"] == 0.25
+    assert metrics["mrr@5_all_queries"] == 0.20
     assert metrics["hit@5"] == 0.25
 
 

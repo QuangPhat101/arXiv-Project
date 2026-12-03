@@ -459,8 +459,10 @@ def evaluate_queries(
         "positive_queries": pos_n,
         "positives_in_pool": sum(q["gt_in_pool"] for q in queries),
         "queries_missing_bibtex": sum(not q["bibtex_available"] for q in queries),
-        "mrr@5": float(sum(rr_pos) / len(queries)) if queries else None,
+        # Official M3 MRR@5 per instructor Q&A: |Q| counts valid matching queries only.
+        "mrr@5": float(np.mean(rr_pos)) if pos_n else None,
         "mrr@5_matched": float(np.mean(rr_pos)) if pos_n else None,
+        "mrr@5_all_queries": float(sum(rr_pos) / len(queries)) if queries else None,
         "hit@1": float(hit1_pos / pos_n) if pos_n else None,
         "hit@5": float(hit5_pos / pos_n) if pos_n else None,
     }

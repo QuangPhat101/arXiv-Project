@@ -43,63 +43,41 @@ AGENT_REVIEW_STATUSES = {
     "non_article_source", "no_matching_crawled_reference",
 }
 
-PHAT_DIR = ROOT / "data/phat_labels_seed42_2026_11_26"
-KHOI_DIR = ROOT / "parquet_khoi/khoi_model_training_handoff_CONFIRMED"
-BAO_DIR = ROOT / "parquet_bao/bao_label_handoff"
+PHAT_DIR = ROOT / "data/members/phat"
+KHOI_DIR = ROOT / "data/members/khoi"
+BAO_DIR = ROOT / "data/members/bao"
+KHANH_DIR = ROOT / "data/members/khanh"
 
 MEMBER_SOURCES: Dict[str, Dict[str, Any]] = {
     "phat": {
-        "git_ref": None,
         "manual_csv": PHAT_DIR / "manual_5_review.csv",
         "auto_csv": PHAT_DIR / "auto_495_labels.csv",
         "extra_auto_csv": PHAT_DIR / "auto_extra_labels.csv",
         "bibtex_sources": [PHAT_DIR / "bibtex_selected_500.csv", PHAT_DIR / "bibtex_extra.csv"],
-        "ref_parquets": [],
+        "ref_parquets": [PHAT_DIR / "references.parquet"],
         "ref_json_dirs": [ROOT / "data/data", ROOT / "data"],
     },
     "khoi": {
-        "git_ref": "origin/feat/khoi-seed42-label-handoff",
-        "manual_csv": (
-            KHOI_DIR / "manual_5_reviewed.csv"
-            if (KHOI_DIR / "manual_5_reviewed.csv").is_file()
-            else "data/khoi_labels_seed42_2026_11_25/manual_5_approved.csv"
-        ),
-        "auto_csv": (
-            KHOI_DIR / "auto_495_labels.csv"
-            if (KHOI_DIR / "auto_495_labels.csv").is_file()
-            else "data/khoi_labels_seed42_2026_11_25/auto_495_labels.csv"
-        ),
-        "bibtex_sources": [
-            KHOI_DIR / "bibtex_selected_500.csv",
-            ("origin/feat/khoi-seed42-label-handoff", "data/khoi_labels_seed42_2026_11_25/bibtex_selected_500.csv"),
-        ],
-        "ref_parquets": [],
+        "manual_csv": KHOI_DIR / "manual_5_reviewed.csv",
+        "auto_csv": KHOI_DIR / "auto_495_labels.csv",
+        "bibtex_sources": [KHOI_DIR / "bibtex.parquet", KHOI_DIR / "bibtex_selected_500.csv"],
+        "ref_parquets": [KHOI_DIR / "references.parquet"],
         "ref_json_dirs": [KHOI_DIR / "references_json"],
     },
     "bao": {
         "manual_finalized": True,
-        "git_ref": "origin/feat/m3-hybrid-citation-matching-bao",
-        "manual_csv": (
-            BAO_DIR / "hand_labeled_5_papers_bao.csv"
-            if (BAO_DIR / "hand_labeled_5_papers_bao.csv").is_file()
-            else "export_bao/hand_labeled_5_papers_bao.csv"
-        ),
-        "auto_csv": (
-            BAO_DIR / "auto_labeled_bao.csv"
-            if (BAO_DIR / "auto_labeled_bao.csv").is_file()
-            else "export_bao/auto_labeled_bao.csv"
-        ),
-        "bibtex_sources": [BAO_DIR / "bibtex_500_bao.parquet", BAO_DIR / "bibtex_selected_500.csv"],
-        "ref_parquets": [BAO_DIR / "references_500_bao.parquet"],
+        "manual_csv": BAO_DIR / "hand_labeled_5_papers_bao.csv",
+        "auto_csv": BAO_DIR / "auto_labeled_bao.csv",
+        "bibtex_sources": [BAO_DIR / "bibtex.parquet", BAO_DIR / "bibtex_500_bao.parquet", BAO_DIR / "bibtex_selected_500.csv"],
+        "ref_parquets": [BAO_DIR / "references.parquet", BAO_DIR / "references_500_bao.parquet"],
         "ref_json_dirs": [BAO_DIR / "references_json"],
     },
     "khanh": {
         "manual_finalized": True,
-        "git_ref": "origin/labels/khanh-auto-labeling",
-        "manual_csv": "export_khanh/hand_labeled_5_papers_khanh.csv",
-        "auto_csv": "export_khanh/auto_labeled_khanh.csv",
-        "bibtex_sources": [ROOT / "parquet_Khanh/bibtex_khanh_500.parquet", ROOT / "parquet_Khanh/bibtex_m2_recovered.csv"],
-        "ref_parquets": [ROOT / "parquet_Khanh/references_khanh_500.parquet"],
+        "manual_csv": KHANH_DIR / "hand_labeled_5_papers_khanh.csv",
+        "auto_csv": KHANH_DIR / "auto_labeled_khanh.csv",
+        "bibtex_sources": [KHANH_DIR / "bibtex.parquet", KHANH_DIR / "bibtex_khanh_500.parquet", KHANH_DIR / "bibtex_m2_recovered.csv"],
+        "ref_parquets": [KHANH_DIR / "references.parquet", KHANH_DIR / "references_khanh_500.parquet"],
         "ref_json_dirs": [],
     },
 }
@@ -136,15 +114,15 @@ REF_COLUMNS = [
 ]
 
 
-def read_csv_source(git_ref: Optional[str], path: Path | str) -> List[Dict[str, str]]:
-    """Read CSV from local path if present, otherwise from a git branch/commit."""
+def read_csv_source(_unused_ref: Optional[str], path: Path | str) -> List[Dict[str, str]]:
+    """Read CSV from a local file path (no Git branch fallback)."""
     local_path = path if isinstance(path, Path) else ROOT / path
-    if local_path.is_file():
-        raw = local_path.read_bytes()
-    elif git_ref:
-        raw = subprocess.check_output(["git", "show", f"{git_ref}:{path}"], cwd=ROOT)
-    else:
-        raise FileNotFoundError(f"CSV source not found: {path}")
+    if not local_path.is_file():
+        raise FileNotFoundError(
+            f"CSV source not found at {local_path}. "
+            "Place member label packages under data/members/<member>/ or pass --hf-tables-dir."
+        )
+    raw = local_path.read_bytes()
     return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline="")))
 
 
@@ -210,7 +188,7 @@ def _standardize_member_labels(member: str, cfg: Dict[str, Any], allow_agent_rev
     if extra is not None and extra.is_file():
         sources.append(("auto", extra, GROUP_AUTO_TARGET - 4 * 495))
     for kind, source, expected in sources:
-        raw_rows = read_csv_source(cfg["git_ref"], source)
+        raw_rows = read_csv_source(None, source)
         papers = {r["paper_arxiv_id"].strip() for r in raw_rows}
         if len(papers) != expected or member_papers & papers or "" in papers:
             raise ValueError(f"{member}/{source}: expected {expected} distinct new papers, got {len(papers)}")
@@ -257,10 +235,7 @@ def _standardize_member_labels(member: str, cfg: Dict[str, Any], allow_agent_rev
 def _standardize_member_bibtex(cfg: Dict[str, Any], member_papers: set[str]) -> pd.DataFrame:
     records: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for src in cfg["bibtex_sources"]:
-        if isinstance(src, tuple):
-            git_ref, path_str = src
-            raw_rows = read_csv_source(git_ref, path_str)
-        elif isinstance(src, Path) and src.is_file() and src.suffix == ".parquet":
+        if isinstance(src, Path) and src.is_file() and src.suffix == ".parquet":
             raw_rows = pd.read_parquet(src).to_dict(orient="records")
         elif isinstance(src, Path) and src.is_file() and src.suffix == ".csv":
             raw_rows = read_csv_source(None, src)
@@ -630,6 +605,13 @@ def build_unified_dataset(
                 short = label_counts[label_counts < 20].to_dict()
                 if short:
                     raise ValueError(f"{member}: need at least 20 reviewed labels per manual paper: {short}")
+                matched_mask = sub["usable_label"] & sub["groundtruth_arxiv_id"].astype(str).str.strip().ne("")
+                matched_counts = matched_mask.groupby(sub["paper_arxiv_id"]).sum()
+                short_matched = matched_counts[matched_counts < 20].to_dict()
+                if short_matched:
+                    raise ValueError(
+                        f"{member}: need at least 20 matched arXiv pairs per manual paper (per Q&A): {short_matched}"
+                    )
             random.Random(SEED).shuffle(papers)
             for idx, aid in enumerate(papers):
                 partitions[aid] = {
@@ -762,7 +744,7 @@ def write_training_archive(output_dir: Path) -> None:
     archive = output_dir / "m3_training_code.zip"
     temp = archive.with_suffix(".tmp")
     with ZipFile(temp, "w", ZIP_DEFLATED) as bundle:
-        for filename in ("__init__.py", "matching.py", "prepare_dataset.py", "train_matching.py", "requirements-m3.txt"):
+        for filename in ("__init__.py", "matching.py", "prepare_dataset.py", "train_matching.py", "requirements.txt"):
             relative_path = Path("src") / filename
             bundle.write(ROOT / relative_path, relative_path.as_posix())
     temp.replace(archive)
