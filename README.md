@@ -128,10 +128,10 @@ Toàn nhóm gán nhãn và chuẩn hóa trên tổng cộng **2,018 bài báo** 
 | :-: | :--- | :--- | :--- | ---: | ---: |
 | 1 | `exact_title` | $\mathbb{I}[\text{norm}(T_{\text{bib}}) = \text{norm}(T_{\text{ref}})]$ | Bắt chính xác các trích dẫn giữ nguyên văn tiêu đề sau chuẩn hóa dấu câu. | `+7.282` | `13,895.07` |
 | 2 | `char_ngram_tfidf` | Cosine TF-IDF trên ký tự 3–4 grams (IDF toàn tập) | **Trụ cột chống nhiễu:** bền vững trước lỗi dính từ, thiếu dấu cách, ký tự LaTeX sót khi parse `\bibitem` hoặc gạch nối (*Chain-of-thought* vs *Chain of Thought*). | `+5.307` | `674.81` |
-| 3 | `author_jaccard` | $\frac{\|S_{\text{bib}} \cap S_{\text{ref}}\|}{\|S_{\text{bib}} \cup S_{\text{ref}}\|}$ (tập họ tác giả) | Phân giải các bài trùng tên chung chung (*"A Survey on LLMs"*) hoặc bài đổi tiêu đề khi đăng hội nghị nhưng giữ nguyên nhóm tác giả. | `+6.472` | `70.00` |
+| 3 | `author_jaccard` | $J(S_{\text{bib}}, S_{\text{ref}})$ = số họ tác giả chung / số họ tác giả trong hợp hai tập | Phân giải các bài trùng tên chung chung (*"A Survey on LLMs"*) hoặc bài đổi tiêu đề khi đăng hội nghị nhưng giữ nguyên nhóm tác giả. | `+6.472` | `70.00` |
 | 4 | `raw_seq_ratio` | Tỷ lệ `SequenceMatcher` trên chuỗi tiêu đề chuẩn hóa | Nhạy với **trật tự tuyến tính** của cụm từ, phân biệt các bài dùng chung tập từ vựng nhưng khác cấu trúc câu. | `-0.922` *(hiệu chỉnh cộng tuyến với char-ngram)* | `49.40` |
 | 5 | `token_cosine` | Cosine trên tần suất từ (bag-of-words) | Bền vững khi tiêu đề bị đảo trật tự mệnh đề hoặc lược bỏ tiêu đề phụ. | `-1.349` | `6.89` |
-| 6 | `year_diff` | $\min(\|y_{\text{bib}} - y_{\text{ref}}\| / 10,\ 1.0)$ (`1.0` nếu thiếu) | Phạt các ứng viên có năm công bố chênh lệch quá xa so với tài liệu trích dẫn. | `-0.645` | `13.33` |
+| 6 | `year_diff` | $\min(\text{abs}(y_{\text{bib}} - y_{\text{ref}}) / 10,\ 1.0)$ (`1.0` nếu thiếu) | Phạt các ứng viên có năm công bố chênh lệch quá xa so với tài liệu trích dẫn. | `-0.645` | `13.33` |
 | 7 | `year_score` | $1 - \text{year\_diff}$ khi đủ năm, `0.0` nếu thiếu | Thưởng độ khớp thời gian đồng thời tách biệt rạch ròi trường hợp thiếu `year` trong `\bibitem` với trường hợp sai lệch năm thực sự. | `+1.203` | `12.39` |
 | 8 | `roman_mismatch` | $\mathbb{I}[P_{\text{bib}} \neq \emptyset \land P_{\text{ref}} \neq \emptyset \land P_{\text{bib}} \neq P_{\text{ref}}]$ | Phạt cực nặng (`-6.46` trên LogReg) khi xung đột số phần/tập (*Part I* vs *Part II*, *Vol. 1* vs *Vol. 2*) — ca dễ đánh lừa mọi độ đo chuỗi thông thường. | **`-6.460`** | `0.00` *(hiếm xuất hiện trên nhánh split cuối)* |
 
@@ -139,10 +139,10 @@ Toàn nhóm gán nhãn và chuẩn hóa trên tổng cộng **2,018 bài báo** 
 
 Huấn luyện và đánh giá lại trên bộ chuẩn hóa **2,018 bài** (`train_matching.py`, `XGBoost best_iteration = 453`, ngưỡng từ chối `no_match` tối ưu trên Validation: Heuristic `4.10`, LogReg `0.26`, XGBoost `0.24`):
 
-- **Chỉ số chính thức `MRR@5` (theo Q&A môn học):** Tính trên tập truy vấn hợp lệ $|Q|$ có đáp án arXiv trong pool (`|Q| = 180` trên Test: `135` Manual + `45` Auto).
+- **Chỉ số chính thức `MRR@5` (theo Q&A môn học):** Tính trên tập truy vấn hợp lệ Q có đáp án arXiv trong pool (`|Q| = 180` trên Test: `135` Manual + `45` Auto).
 - **Chỉ số mở rộng Open-set (`MRR@5 All` & `E2E Accuracy`):** Đánh giá toàn diện trên cả `316` dòng Test (bao gồm `136` trích dẫn ngoài kho arXiv có nhãn `no_match`, nơi trần lý thuyết của `MRR@5 All` bằng $180/316 = 0.5696$).
 
-| Mô hình | MRR@5 Chính thức ($\|Q\|=180$) | MRR@5 (Manual, $135$) | MRR@5 (Auto, $45$) | Hit@1 | Hit@5 | MRR@5 All ($\|Q_{\text{all}}\|=316$) | E2E Accuracy | Matched F1 |
+| Mô hình | MRR@5 Chính thức (180 truy vấn) | MRR@5 (Manual, $135$) | MRR@5 (Auto, $45$) | Hit@1 | Hit@5 | MRR@5 All (316 truy vấn) | E2E Accuracy | Matched F1 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Heuristic Baseline | 0.9944 | 1.0000 | 0.9778 | 0.9944 | 0.9944 | 0.5665 | 0.9905 | 0.9916 |
 | Logistic Regression | **1.0000** | **1.0000** | **1.0000** | **1.0000** | **1.0000** | **0.5696** | 0.9873 | 0.9888 |
