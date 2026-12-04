@@ -93,6 +93,7 @@ python -m src.export_hf_tables --data-dir ./data --output-dir ./outputs_m2_hf --
 ```
 - Hoặc mở [notebooks/run_m2_m3_colab_kaggle.ipynb](notebooks/run_m2_m3_colab_kaggle.ipynb) trên **Google Colab CPU** để vừa xuất 5 bảng Parquet M1–M2 vừa ghi nhận tự động `m2_colab_benchmark_stats.json` (Wall-clock & Peak RSS cây tiến trình).
 - Thống kê trên **20,000 bài** (**32,910 phiên bản**): dựng cây thành công **30,675/30,695** phiên bản có LaTeX (**99.93%**), khử trùng lặp xuyên phiên bản từ `12,860,547` nút xuống `8,628,421` phần tử (**giảm 32.91%** toàn tập, **46.70%** trên `8,135` bài đa phiên bản) và hợp nhất `812,394` mục `bibtex`.
+- Benchmark thực tế trọn bộ **20,000 bài** trên **Google Colab CPU** (`Intel(R) Xeon(R) CPU @ 2.20GHz`, 2 vCPU, 2 worker): hoàn tất trong **45.48 phút** (`2,728.96` giây), tốc độ **136.45 ms/bài** (`7.33 bài/giây`), bộ nhớ đỉnh toàn cây tiến trình **Peak RSS = 1,395.00 MiB** (trung bình `741.50 MiB`).
 
 ---
 
@@ -127,17 +128,17 @@ Toàn nhóm gán nhãn và chuẩn hóa trên tổng cộng **2,018 bài báo** 
 | STT | Tên đặc trưng | Định nghĩa toán học / Logic | Lý do thiết kế & Ca khó xử lý | Trọng số thô LogReg | Gain XGBoost |
 | :-: | :--- | :--- | :--- | ---: | ---: |
 | 1 | `exact_title` | $\mathbb{I}[\text{norm}(T_{\text{bib}}) = \text{norm}(T_{\text{ref}})]$ | Bắt chính xác các trích dẫn giữ nguyên văn tiêu đề sau chuẩn hóa dấu câu. | `+7.282` | `13,895.07` |
-| 2 | `char_ngram_tfidf` | Cosine TF-IDF trên ký tự 3–4 grams (IDF toàn tập) | **Trụ cột chống nhiễu:** bền vững trước lỗi dính từ, thiếu dấu cách, ký tự LaTeX sót khi parse `\bibitem` hoặc gạch nối (*Chain-of-thought* vs *Chain of Thought*). | `+5.307` | `674.81` |
+| 2 | `char_ngram_tfidf` | Cosine TF-IDF trên ký tự 3-4 grams (IDF theo pool tham chiếu của từng bài nguồn) | **Trụ cột chống nhiễu:** bền vững trước lỗi dính từ, thiếu dấu cách, ký tự LaTeX sót khi parse `\bibitem` hoặc gạch nối (*Chain-of-thought* vs *Chain of Thought*). | `+5.307` | `674.81` |
 | 3 | `author_jaccard` | $J(S_{\text{bib}}, S_{\text{ref}})$ = số họ tác giả chung / số họ tác giả trong hợp hai tập | Phân giải các bài trùng tên chung chung (*"A Survey on LLMs"*) hoặc bài đổi tiêu đề khi đăng hội nghị nhưng giữ nguyên nhóm tác giả. | `+6.472` | `70.00` |
 | 4 | `raw_seq_ratio` | Tỷ lệ `SequenceMatcher` trên chuỗi tiêu đề chuẩn hóa | Nhạy với **trật tự tuyến tính** của cụm từ, phân biệt các bài dùng chung tập từ vựng nhưng khác cấu trúc câu. | `-0.922` *(hiệu chỉnh cộng tuyến với char-ngram)* | `49.40` |
 | 5 | `token_cosine` | Cosine trên tần suất từ (bag-of-words) | Bền vững khi tiêu đề bị đảo trật tự mệnh đề hoặc lược bỏ tiêu đề phụ. | `-1.349` | `6.89` |
 | 6 | `year_diff` | $\min(\text{abs}(y_{\text{bib}} - y_{\text{ref}}) / 10,\ 1.0)$ (`1.0` nếu thiếu) | Phạt các ứng viên có năm công bố chênh lệch quá xa so với tài liệu trích dẫn. | `-0.645` | `13.33` |
-| 7 | `year_score` | $1 - \text{year\_diff}$ khi đủ năm, `0.0` nếu thiếu | Thưởng độ khớp thời gian đồng thời tách biệt rạch ròi trường hợp thiếu `year` trong `\bibitem` với trường hợp sai lệch năm thực sự. | `+1.203` | `12.39` |
+| 7 | `year_score` | Theo độ lệch năm $d$: `1.0` nếu $d=0$, `0.90` nếu $d=1$, `0.60` nếu $d=2$, `max(0, 1 - 0.20*d)` nếu $d \ge 3$; `0.50` nếu thiếu năm | Thưởng độ khớp thời gian đồng thời tách biệt rạch ròi trường hợp thiếu `year` trong `\bibitem` với trường hợp sai lệch năm thực sự. | `+1.203` | `12.39` |
 | 8 | `roman_mismatch` | $\mathbb{I}[P_{\text{bib}} \neq \emptyset \land P_{\text{ref}} \neq \emptyset \land P_{\text{bib}} \neq P_{\text{ref}}]$ | Phạt cực nặng (`-6.46` trên LogReg) khi xung đột số phần/tập (*Part I* vs *Part II*, *Vol. 1* vs *Vol. 2*) — ca dễ đánh lừa mọi độ đo chuỗi thông thường. | **`-6.460`** | `0.00` *(hiếm xuất hiện trên nhánh split cuối)* |
 
 ### 5.4. Kết quả Đánh giá Thực nghiệm & Phân tích Lỗi
 
-Huấn luyện và đánh giá lại trên bộ chuẩn hóa **2,018 bài** (`train_matching.py`, `XGBoost best_iteration = 453`, ngưỡng từ chối `no_match` tối ưu trên Validation: Heuristic `4.10`, LogReg `0.26`, XGBoost `0.24`):
+Huấn luyện và đánh giá lại trên bộ chuẩn hóa **2,018 bài** (`train_matching.py`, `XGBoost best_iteration = 453`, ngưỡng từ chối `no_match` tối ưu trên Validation: Heuristic `4.10`, LogReg `0.05`, XGBoost `0.24`):
 
 - **Chỉ số chính thức `MRR@5` (theo Q&A môn học):** Tính trên tập truy vấn hợp lệ Q có đáp án arXiv trong pool (`|Q| = 180` trên Test: `135` Manual + `45` Auto).
 - **Chỉ số mở rộng Open-set (`MRR@5 All` & `E2E Accuracy`):** Đánh giá toàn diện trên cả `316` dòng Test (bao gồm `136` trích dẫn ngoài kho arXiv có nhãn `no_match`, nơi trần lý thuyết của `MRR@5 All` bằng $180/316 = 0.5696$).
